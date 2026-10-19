@@ -63,7 +63,7 @@ class RehabCenterDetailSerializer(serializers.ModelSerializer):
             'phone', 'email', 'website', 'whatsapp',
             'price_range', 'category', 'surrounding', 'patient_profiles', 'languages',
             # highlights
-            'experience_years', 'min_program_duration', 'total_rooms', 'total_beds',
+            'experience_years', 'min_program_duration', 'total_beds',
             # facilities
             'in_room_facilities', 'center_facilities', 'recreational_activities',
             'therapies', 'videos',
