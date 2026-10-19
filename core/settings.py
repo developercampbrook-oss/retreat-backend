@@ -18,6 +18,7 @@ CSRF_TRUSTED_ORIGINS = [
     "http://localhost:8000",
     "http://127.0.0.1:8000",
     "https://retreat-frontend-production.up.railway.app",
+    "https://retreat-backend-production.up.railway.app",
 ]
 
 INSTALLED_APPS = [
