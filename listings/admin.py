@@ -1,12 +1,20 @@
+import os
+from datetime import date
+
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
+from django.http import HttpResponse
+from django.shortcuts import render
+from django.urls import path, reverse
 from .models import (
     RehabCenter, TreatmentType, Amenity,
-    RehabCenterPhoto, RehabCenterTeamMember, RehabCenterAboutSection,
+    RehabCenterPhoto, RehabCenterTeamMember, RehabCenterAboutSection, RehabCenterFAQ,
     SURROUNDING_CHOICES, TREATMENT_CHOICES, PATIENT_PROFILE_CHOICES,
     MAIN_FACILITIES_CHOICES, IN_ROOM_FACILITIES_CHOICES,
     CENTER_FACILITIES_CHOICES, ACTIVITIES_CHOICES, LANGUAGE_CHOICES,
 )
+from . import sheet_io
 
 
 class MultiCheckboxWidget(forms.CheckboxSelectMultiple):
@@ -71,6 +79,21 @@ class RehabCenterAdminForm(forms.ModelForm):
         return self.cleaned_data.get('activities', [])
 
 
+class SheetImportForm(forms.Form):
+    sheet_url = forms.URLField(
+        required=False, label='Google Sheet URL',
+        help_text='The sheet must be shared as "Anyone with the link can view".')
+    csv_file = forms.FileField(
+        required=False, label='...or upload a CSV file',
+        help_text='A CSV exported from this site, or saved from the sheet. Used instead of the URL.')
+    dry_run = forms.BooleanField(
+        required=False, initial=True, label='Dry run (preview only, change nothing)')
+    with_photos = forms.BooleanField(
+        required=False, initial=False, label='Also download photos',
+        help_text='Slow: every photo is fetched during the request. Keep it off for big sheets and '
+                  'use the import_centers_from_sheet command for photos instead.')
+
+
 class PhotoInline(admin.TabularInline):
     model = RehabCenterPhoto
     extra = 1
@@ -79,6 +102,11 @@ class PhotoInline(admin.TabularInline):
 class TeamMemberInline(admin.TabularInline):
     model = RehabCenterTeamMember
     extra = 1
+
+
+class FAQInline(admin.StackedInline):
+    model = RehabCenterFAQ
+    extra = 0
 
 
 class AboutSectionInline(admin.TabularInline):
@@ -93,7 +121,64 @@ class RehabCenterAdmin(admin.ModelAdmin):
     list_filter = ['centre_type', 'price_range', 'state']
     search_fields = ['name', 'district', 'state', 'mobile', 'email']
     prepopulated_fields = {'slug': ('name',)}
-    inlines = [PhotoInline, TeamMemberInline, AboutSectionInline]
+    inlines = [PhotoInline, TeamMemberInline, AboutSectionInline, FAQInline]
+    change_list_template = 'admin/listings/rehabcenter/change_list.html'
+    actions = ['export_selected_csv']
+
+    # ── import / export ──
+    def get_urls(self):
+        wrap = self.admin_site.admin_view
+        return [
+            path('import-sheet/', wrap(self.import_sheet_view), name='listings_rehabcenter_import'),
+            path('export-csv/', wrap(self.export_csv_view), name='listings_rehabcenter_export'),
+        ] + super().get_urls()
+
+    def _csv_response(self, request, queryset):
+        rows = sheet_io.centers_to_rows(
+            queryset, base_url=request.build_absolute_uri('/').rstrip('/'))
+        resp = HttpResponse(sheet_io.rows_to_csv(rows), content_type='text/csv; charset=utf-8')
+        resp['Content-Disposition'] = f'attachment; filename="rehab-centers-{date.today()}.csv"'
+        return resp
+
+    def export_csv_view(self, request):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        return self._csv_response(request, RehabCenter.objects.all())
+
+    @admin.action(description='Export selected centres as CSV')
+    def export_selected_csv(self, request, queryset):
+        return self._csv_response(request, queryset)
+
+    def import_sheet_view(self, request):
+        if not (self.has_add_permission(request) and self.has_change_permission(request)):
+            raise PermissionDenied
+        result, log = None, []
+        if request.method == 'POST':
+            form = SheetImportForm(request.POST, request.FILES)
+            if form.is_valid():
+                cd = form.cleaned_data
+                try:
+                    if cd['csv_file']:
+                        text = cd['csv_file'].read().decode('utf-8-sig')
+                    else:
+                        url = cd['sheet_url'] or os.environ.get('GOOGLE_SHEET_URL', '')
+                        if not url:
+                            raise sheet_io.SheetError('Enter a sheet URL or upload a CSV file.')
+                        text = sheet_io.fetch_sheet_csv(url)
+                    result = sheet_io.import_csv_text(
+                        text, dry_run=cd['dry_run'], with_photos=cd['with_photos'], log=log.append)
+                    if cd['dry_run']:
+                        messages.info(request, 'Dry run: nothing was saved. Untick it to import for real.')
+                except (sheet_io.SheetError, UnicodeDecodeError) as e:
+                    messages.error(request, str(e))
+        else:
+            form = SheetImportForm(initial={'sheet_url': os.environ.get('GOOGLE_SHEET_URL', '')})
+        ctx = {
+            **self.admin_site.each_context(request), 'opts': self.model._meta,
+            'title': 'Import centres from a sheet or CSV', 'form': form, 'result': result,
+            'log': log, 'changelist_url': reverse('admin:listings_rehabcenter_changelist'),
+        }
+        return render(request, 'admin/listings/rehabcenter/import_sheet.html', ctx)
 
     fieldsets = (
         ('Basic Information', {
@@ -133,7 +218,7 @@ class RehabCenterAdmin(admin.ModelAdmin):
             'fields': ('activities',)
         }),
         ('Additional', {
-            'fields': ('videos',)
+            'fields': ('therapies', 'videos')
         }),
         ('SEO', {
             'fields': ('seo_title', 'seo_description'),

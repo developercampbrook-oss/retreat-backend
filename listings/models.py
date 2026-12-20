@@ -342,6 +342,21 @@ class RehabCenterTeamMember(models.Model):
         return f"{self.name} — {self.center.name}"
 
 
+class RehabCenterFAQ(models.Model):
+    center = models.ForeignKey(RehabCenter, related_name='faqs', on_delete=models.CASCADE)
+    question = models.CharField(max_length=500)
+    answer = models.TextField()
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['order']
+        verbose_name = 'FAQ'
+        verbose_name_plural = 'FAQs'
+
+    def __str__(self):
+        return f"{self.question} — {self.center.name}"
+
+
 class RehabCenterAboutSection(models.Model):
     center = models.ForeignKey(RehabCenter, related_name='about_sections', on_delete=models.CASCADE)
     title = models.CharField(max_length=255)
