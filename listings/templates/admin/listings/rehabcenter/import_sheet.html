@@ -1,0 +1,33 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a> &rsaquo;
+  <a href="{{ changelist_url }}">Rehab centers</a> &rsaquo; Import
+</div>
+{% endblock %}
+{% block content %}
+<div id="content-main">
+  {% if result %}
+  <div class="module" style="padding:12px 16px;margin-bottom:16px">
+    <h2>Result{% if form.cleaned_data.dry_run %} (dry run){% endif %}</h2>
+    <p><strong>{{ result.created }}</strong> created &middot; <strong>{{ result.updated }}</strong> updated &middot;
+       <strong>{{ result.skipped }}</strong> skipped &middot; <strong>{{ result.errors }}</strong> errors</p>
+    {% if log %}<ul>{% for line in log %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+  {% endif %}
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <fieldset class="module aligned">
+      {% for field in form %}
+      <div class="form-row">
+        {{ field.errors }}
+        {{ field.label_tag }} {{ field }}
+        {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+      </div>
+      {% endfor %}
+    </fieldset>
+    <div class="submit-row"><input type="submit" value="Run import" class="default"></div>
+  </form>
+  <p class="help">Centres are matched on <code>slug</code>: importing again updates them, never duplicates.</p>
+</div>
+{% endblock %}

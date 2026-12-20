@@ -1,5 +1,8 @@
 from rest_framework import serializers
-from .models import RehabCenter, TreatmentType, Amenity, RehabCenterPhoto, RehabCenterTeamMember, RehabCenterAboutSection
+from .models import (
+    RehabCenter, TreatmentType, Amenity, RehabCenterPhoto, RehabCenterTeamMember,
+    RehabCenterAboutSection, RehabCenterFAQ,
+)
 
 
 class TreatmentTypeSerializer(serializers.ModelSerializer):
@@ -24,6 +27,12 @@ class TeamMemberSerializer(serializers.ModelSerializer):
     class Meta:
         model = RehabCenterTeamMember
         fields = ['id', 'name', 'role', 'qualification', 'photo', 'order']
+
+
+class FAQSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RehabCenterFAQ
+        fields = ['id', 'question', 'answer', 'order']
 
 
 class AboutSectionSerializer(serializers.ModelSerializer):
@@ -53,6 +62,7 @@ class RehabCenterDetailSerializer(serializers.ModelSerializer):
     photos = PhotoSerializer(many=True, read_only=True)
     team_members = TeamMemberSerializer(many=True, read_only=True)
     about_sections = AboutSectionSerializer(many=True, read_only=True)
+    faqs = FAQSerializer(many=True, read_only=True)
 
     class Meta:
         model = RehabCenter
@@ -70,6 +80,6 @@ class RehabCenterDetailSerializer(serializers.ModelSerializer):
             # seo
             'seo_title', 'seo_description',
             # relations
-            'treatment_types', 'amenities', 'photos', 'team_members', 'about_sections',
+            'treatment_types', 'amenities', 'photos', 'team_members', 'about_sections', 'faqs',
             'created_at', 'updated_at',
         ]
